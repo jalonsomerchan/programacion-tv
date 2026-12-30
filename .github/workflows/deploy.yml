@@ -5,7 +5,7 @@ on:
     branches:
       - main
   schedule:
-    - cron: '17 */6 * * *'
+    - cron: '17 19 * * *'
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,7 @@ permissions:
   id-token: write
 
 env:
-  EPG_URL: https://www.open-epg.com/files/spain2.xml
+  EPG_URL: https://www.open-epg.com/files/spain.xml.gz
   DEPLOYED_GUIDE_URL: https://jalonsomerchan.github.io/programacion-tv/data/guide.json
 
 concurrency:
@@ -37,45 +37,26 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Download Spain EPG
+      - name: Download and validate Spain EPG
         id: epg
         continue-on-error: true
         run: |
           set -euo pipefail
           mkdir -p public/data
-          curl --fail --location --retry 3 --retry-delay 5 \
-            --output public/data/spain2.xml \
-            "$EPG_URL"
-          test -s public/data/spain2.xml
-          grep -q '<tv' public/data/spain2.xml
-          grep -q '<programme' public/data/spain2.xml
+          curl --fail --location --retry 2 --retry-delay 5 --max-time 120 \
+            --output /tmp/spain.xml.gz "$EPG_URL"
+          gzip -t /tmp/spain.xml.gz
+          gzip -dc /tmp/spain.xml.gz > /tmp/spain.xml
+          node scripts/build-guide.mjs /tmp/spain.xml public/data/guide.json
 
-      - name: Build guide JSON
-        if: steps.epg.outcome == 'success'
-        run: npm run build:guide
-
-      - name: Use deployed guide fallback
+      - name: Use deployed guide fallback only if still current
         if: steps.epg.outcome != 'success'
         run: |
           set -euo pipefail
           mkdir -p public/data
-          curl --fail --location --retry 3 --retry-delay 5 \
-            --output public/data/guide.json \
-            "$DEPLOYED_GUIDE_URL"
-          node - <<'NODE'
-          const fs = require('node:fs')
-          const path = 'public/data/guide.json'
-          const guide = JSON.parse(fs.readFileSync(path, 'utf-8'))
-          if (!guide.channels?.length || !guide.programmes?.length) {
-            throw new Error('La guía fallback no contiene canales o programas válidos.')
-          }
-          guide.metadata = {
-            ...(guide.metadata || {}),
-            generatedAt: guide.metadata?.generatedAt || new Date().toISOString(),
-            fallbackUsed: true,
-          }
-          fs.writeFileSync(path, `${JSON.stringify(guide)}\n`)
-          NODE
+          curl --fail --location --retry 2 --retry-delay 5 --max-time 120 \
+            --output public/data/guide.json "$DEPLOYED_GUIDE_URL"
+          node scripts/validate-guide.mjs public/data/guide.json --fallback
 
       - name: Check project
         run: npm run check

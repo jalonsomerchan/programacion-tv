@@ -1,10 +1,10 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { validateGuide } from './validate-guide.mjs'
 
-const inputPath = process.argv[2] || 'public/data/spain4.xml'
+const inputPath = process.argv[2] || 'public/data/spain.xml'
 const outputPath = process.argv[3] || 'public/data/guide.json'
-const sourceUrl = 'https://www.open-epg.com/files/spain4.xml.gz'
+const sourceUrl = 'https://www.open-epg.com/files/spain.xml.gz'
 
 function normalize(value) {
   return value
@@ -107,6 +107,9 @@ const rawChannels = Array.from(xml.matchAll(/<channel\b[\s\S]*?<\/channel>/gi)).
 const channels = withUniqueSlugs(rawChannels.filter((channel) => channel.id))
 const channelIds = new Set(channels.map((channel) => channel.id))
 
+const now = Date.now()
+const cutoff = now - 36 * 60 * 60 * 1000
+const seenProgrammes = new Set()
 const programmes = Array.from(xml.matchAll(/<programme\b[\s\S]*?<\/programme>/gi))
   .map(([node]) => {
     const channelId = decodeXml(getAttribute(node, 'channel'))
@@ -125,7 +128,13 @@ const programmes = Array.from(xml.matchAll(/<programme\b[\s\S]*?<\/programme>/gi
       stopMs: stop.getTime(),
     }
   })
-  .filter(Boolean)
+  .filter((programme) => {
+    if (!programme || programme.stopMs <= cutoff) return false
+    const key = programme.channelId + ':' + programme.startMs
+    if (seenProgrammes.has(key)) return false
+    seenProgrammes.add(key)
+    return true
+  })
   .sort((a, b) => a.startMs - b.startMs)
 
 if (channels.length === 0 || programmes.length === 0) {
@@ -136,6 +145,7 @@ const guide = {
   metadata: {
     source: sourceUrl,
     generatedAt: new Date().toISOString(),
+    coverageEnd: new Date(Math.max(...programmes.map(p => p.stopMs))).toISOString(),
     programmeCount: programmes.length,
     channelCount: channels.length,
   },
@@ -143,6 +153,7 @@ const guide = {
   programmes,
 }
 
+validateGuide(guide, now)
 await mkdir(dirname(outputPath), { recursive: true })
 await writeFile(outputPath, `${JSON.stringify(guide)}\n`, 'utf-8')
 

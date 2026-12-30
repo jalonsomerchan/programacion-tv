@@ -1,6 +1,6 @@
-const VERSION = 'programacion-tv-v2'
+const VERSION = 'programacion-tv-v3'
 const APP_CACHE = `${VERSION}-app`
-const GUIDE_CACHE = `${VERSION}-guide`
+const GUIDE_CACHE = 'programacion-tv-v2-guide'
 const GUIDE_PATH = '/data/guide.json'
 const APP_SHELL = [
   './',
@@ -46,7 +46,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => !key.startsWith(VERSION)).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith('programacion-tv-') && key !== APP_CACHE && key !== GUIDE_CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   )
 })
@@ -73,7 +73,8 @@ async function fetchGuide(request) {
   const cache = await caches.open(GUIDE_CACHE)
 
   try {
-    const networkResponse = await fetch(request)
+    const networkResponse = await fetch(request, { cache: 'no-store' })
+    if (!networkResponse.ok) throw new Error('Guía no disponible')
 
     if (networkResponse.ok) {
       await cache.put(request, networkResponse.clone())

@@ -39,7 +39,7 @@ npm run check        # svelte-check y TypeScript
 npm test             # tests básicos con node:test
 npm run build        # build de producción
 npm run preview      # previsualiza el build
-npm run build:guide  # convierte public/data/spain4.xml en public/data/guide.json
+npm run build:guide  # convierte public/data/spain.xml en public/data/guide.json
 ```
 
 ## Origen de datos
@@ -47,10 +47,10 @@ npm run build:guide  # convierte public/data/spain4.xml en public/data/guide.jso
 La programación se descarga desde:
 
 ```text
-https://www.open-epg.com/files/spain4.xml.gz
+https://www.open-epg.com/files/spain.xml.gz
 ```
 
-El workflow descomprime el XML en `public/data/spain4.xml` y ejecuta `scripts/build-guide.mjs` para generar `public/data/guide.json`.
+El workflow descomprime el XML en `public/data/spain.xml` y ejecuta `scripts/build-guide.mjs` para generar `public/data/guide.json`.
 
 El parser respeta el offset horario incluido en cada atributo XMLTV `start` y `stop`. No reescribe las fechas a mano, porque cambiar solo el offset sin convertir el instante puede desplazar la programación.
 
@@ -61,21 +61,21 @@ El despliegue está en `.github/workflows/deploy.yml`.
 Se ejecuta:
 
 - en cada push a `main`;
-- cada 6 horas mediante cron;
+- cada día a las 19:17 UTC mediante cron (siguiendo la frecuencia recomendada por Open-EPG);
 - manualmente con `workflow_dispatch`.
 
 Pasos principales:
 
 1. Instala dependencias con `npm ci`.
-2. Descarga `spain4.xml.gz` desde Open-EPG.
-3. Valida que el XML contiene `<tv>` y `<programme>`.
+2. Descarga `spain.xml.gz` desde Open-EPG.
+3. Comprueba que el fichero se descomprime y que la programación cubre el momento actual y las próximas horas.
 4. Genera `public/data/guide.json`.
 5. Ejecuta `npm run check`.
 6. Ejecuta `npm test`.
 7. Construye la web con `npm run build`.
 8. Publica `dist` en GitHub Pages.
 
-Si Open-EPG falla temporalmente, el workflow intenta reutilizar la última guía publicada en GitHub Pages. En ese caso marca `metadata.fallbackUsed` dentro de `guide.json`.
+Si Open-EPG falla temporalmente, el workflow intenta reutilizar la última guía publicada en GitHub Pages. Solo la reutiliza si conserva cobertura suficiente de hoy y las próximas horas. En ese caso marca `metadata.fallbackUsed` dentro de `guide.json`.
 
 ## PWA y modo sin conexión
 
@@ -110,7 +110,7 @@ Ejecuta el workflow de despliegue o genera la guía localmente:
 
 ```bash
 mkdir -p public/data
-# descarga manualmente spain4.xml en public/data/spain4.xml
+# descarga manualmente spain.xml en public/data/spain.xml
 npm run build:guide
 npm run dev
 ```
@@ -121,7 +121,7 @@ Comprueba el offset de las fechas en el XML original. El parser interpreta el in
 
 ### Falla la descarga de Open-EPG
 
-El workflow tiene reintentos y fallback a la última guía publicada. Si no existe una guía válida previa, el despliegue fallará para evitar publicar una app sin datos.
+El workflow tiene reintentos y fallback a la última guía publicada. Si no existe una guía vigente previa, el despliegue fallará para evitar publicar una app sin datos.
 
 ### La PWA no muestra datos sin conexión
 

@@ -133,13 +133,18 @@ export function getDefaultChannelIds(parsedChannels: Channel[]) {
     .map((defaultChannel) => findDefaultChannel(parsedChannels, defaultChannel.aliases)?.id)
     .filter((id): id is string => Boolean(id))
 
-  return Array.from(new Set(ids))
+  return Array.from(new Set(ids.length ? ids : parsedChannels.slice(0, 10).map(channel => channel.id)))
 }
 
 export function sanitizeSettings(settings: Partial<ChannelSettings>, parsedChannels: Channel[]): ChannelSettings {
   const validIds = parsedChannels.map((channel) => channel.id)
-  const visibleIds = uniqueIds(settings.visibleIds || [], validIds)
-  const hiddenIds = uniqueIds(settings.hiddenIds || [], validIds).filter((id) => !visibleIds.includes(id))
+  const matchIds = (ids: string[]) => ids.map(id => {
+    if (validIds.includes(id)) return id
+    const canonical = normalize(id)
+    return parsedChannels.find(channel => normalize(channel.id) === canonical)?.id || id
+  })
+  const visibleIds = uniqueIds(matchIds(settings.visibleIds || []), validIds)
+  const hiddenIds = uniqueIds(matchIds(settings.hiddenIds || []), validIds).filter((id) => !visibleIds.includes(id))
   const missingIds = validIds.filter((id) => !visibleIds.includes(id) && !hiddenIds.includes(id))
 
   if (visibleIds.length === 0) {
@@ -157,7 +162,10 @@ export function sanitizeSettings(settings: Partial<ChannelSettings>, parsedChann
 }
 
 export function getAvailableDays(programmes: Programme[]) {
-  return Array.from(new Set(programmes.map((programme) => getLocalDateKey(programme.start)))).sort()
+  return Array.from(new Set(programmes.flatMap(programme => [
+    getLocalDateKey(programme.start),
+    getLocalDateKey(new Date(programme.stopMs - 1)),
+  ]))).sort()
 }
 
 export function getLocalDateKey(date: Date) {

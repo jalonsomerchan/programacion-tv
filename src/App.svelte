@@ -84,6 +84,8 @@
   $: filteredChannels = getFilteredChannels(channels, channelSearch)
   $: selectedCount = visibleChannelIds.length
   $: guideGeneratedAt = metadata ? new Date(metadata.generatedAt) : null
+  $: guideExpired = programmes.length > 0 && !programmes.some(programme => programme.stopMs > now.getTime())
+  $: guideHasNow = programmes.some(programme => programme.startMs <= now.getTime() && programme.stopMs > now.getTime())
 
   onMount(() => {
     setupTheme()
@@ -129,7 +131,7 @@
       metadata = guide.metadata
       visibleChannelIds = initialSettings.visibleIds
       hiddenChannelIds = initialSettings.hiddenIds
-      selectedDay = getInitialDay(parsedProgrammes)
+      selectedDay = getAvailableDays(parsedProgrammes).includes(selectedDay) ? selectedDay : getInitialDay(parsedProgrammes)
       applyChannelFromUrl(guide.channels)
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'No se ha podido cargar la programación.'
@@ -157,7 +159,7 @@
   function getInitialDay(items: Programme[]) {
     const today = getLocalDateKey(new Date())
     const days = getAvailableDays(items)
-    return days.includes(today) ? today : days[0] || ''
+    return days.includes(today) ? today : days.find(day => day > today) || days.at(-1) || ''
   }
 
   function getInitialSettings(parsedChannels: Channel[]): ChannelSettings {
@@ -680,11 +682,22 @@
       </div>
     {/if}
 
+    {#if !loading && !errorMessage && guideExpired}
+      <section class="alert alert-danger" role="alert">
+        <h1>Programación desactualizada</h1>
+        <p>La última guía disponible es del {guideGeneratedAt ? formatDate(guideGeneratedAt) : 'día anterior'}. No contiene emisiones vigentes. Pulsa Actualizar para comprobar si hay nuevos datos.</p>
+      </section>
+    {:else if !loading && !errorMessage && programmes.length && !guideHasNow}
+      <section class="alert" role="status">No hay emisiones disponibles en este momento. Consulta los días disponibles.</section>
+    {:else if !loading && metadata?.fallbackUsed}
+      <section class="alert" role="status">Mostrando la última guía válida. La fuente de programación no está disponible temporalmente.</section>
+    {/if}
+
     {#if errorMessage}
       <section class="alert alert-danger" role="alert">
         <h1>No se ha podido cargar la programación</h1>
         <p>{errorMessage}</p>
-        <p>La web usa una copia local de Open-EPG para evitar errores de CORS. Ejecuta de nuevo el workflow de despliegue o de actualización de la guía.</p>
+        <p>Pulsa Actualizar para volver a intentarlo.</p>
       </section>
     {/if}
 
